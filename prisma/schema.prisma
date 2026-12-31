@@ -1,0 +1,550 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Role {
+  OWNER
+  ADMIN
+  EDITOR
+  VIEWER
+}
+
+enum ConnectionKind {
+  BING
+  GSC
+  WORDPRESS
+  INDEXNOW
+  DATAFORSEO
+  MOZ
+  AHREFS
+  AI
+}
+
+enum JobStatus {
+  QUEUED
+  RUNNING
+  SUCCEEDED
+  FAILED
+}
+
+enum IssueSeverity {
+  HIGH
+  MEDIUM
+  LOW
+}
+
+enum IssueStatus {
+  OPEN
+  IGNORED
+  PROPOSED
+  FIXED
+  REGRESSED
+}
+
+enum FixStatus {
+  PROPOSED
+  APPROVED
+  REJECTED
+  APPLIED
+  FAILED
+  UNDONE
+}
+
+enum IndexNowResult {
+  ACCEPTED
+  REJECTED
+}
+
+enum OutreachStatus {
+  DRAFT
+  SENT
+  REPLIED
+  FOLLOW_UP
+  LINK_WON
+}
+
+model Workspace {
+  id                 String   @id @default(cuid())
+  name               String
+  slug               String   @unique
+  market             String   @default("United States")
+  language           String   @default("en")
+  monthlyCapUsd      Float    @default(25)
+  impressionThreshold Int     @default(100)
+  similarityThreshold Float   @default(0.82)
+  onboarded          Boolean  @default(false)
+  isSample           Boolean  @default(false)
+  dateRangePreset    String   @default("28")
+  customStart        DateTime?
+  customEnd          DateTime?
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  memberships   Membership[]
+  sites         Site[]
+  connections   Connection[]
+  jobs          Job[]
+  issues        Issue[]
+  fixes         Fix[]
+  auditLogs     AuditLog[]
+  spendRows     SpendLedger[]
+  reports       Report[]
+  monitors      Monitor[]
+  prospects     OutreachProspect[]
+  libraryItems  LibraryItem[]
+  notifications Notification[]
+  recents       RecentItem[]
+  unitPrices    UnitPrice[]
+  permissions   RolePermission[]
+  invitations   Invitation[]
+  aiImports     AiVisibilityImport[]
+  rawPayloads   RawPayload[]
+}
+
+model User {
+  id             String    @id @default(cuid())
+  email          String    @unique
+  name           String
+  passwordHash   String
+  emailVerified  Boolean   @default(false)
+  totpSecretEnc  String?
+  totpEnabled    Boolean   @default(false)
+  disabled       Boolean   @default(false)
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+  memberships    Membership[]
+  sessions       Session[]
+}
+
+model Membership {
+  id          String    @id @default(cuid())
+  workspaceId String
+  userId      String
+  role        Role
+  createdAt   DateTime  @default(now())
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([workspaceId, userId])
+}
+
+model Session {
+  id         String   @id @default(cuid())
+  userId     String
+  tokenHash  String   @unique
+  ip         String?
+  userAgent  String?
+  expiresAt  DateTime
+  lastSeenAt DateTime @default(now())
+  revokedAt  DateTime?
+  createdAt  DateTime @default(now())
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model Invitation {
+  id          String    @id @default(cuid())
+  workspaceId String
+  email       String
+  role        Role
+  tokenHash   String    @unique
+  acceptedAt  DateTime?
+  createdAt   DateTime  @default(now())
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+}
+
+model RolePermission {
+  id          String    @id @default(cuid())
+  workspaceId String
+  role        Role
+  permission  String
+  allowed     Boolean   @default(true)
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@unique([workspaceId, role, permission])
+}
+
+model Site {
+  id              String    @id @default(cuid())
+  workspaceId     String
+  name            String
+  url             String
+  bingSiteUrl     String?
+  lockedDefault   Boolean   @default(false)
+  pluginVersion   String?
+  pluginOk        Boolean   @default(false)
+  lastSyncAt      DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+  workspace       Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  pages           WpPage[]
+  queryStats      BingQueryStat[]
+  pageStats       BingPageStat[]
+  dailyStats      BingDailyStat[]
+  crawlIssues     BingCrawlIssue[]
+  feeds           BingFeed[]
+  urlInfos        BingUrlInfo[]
+  issues          Issue[]
+  fixes           Fix[]
+  indexNowLogs    IndexNowLog[]
+  jobs            Job[]
+  aiImports       AiVisibilityImport[]
+
+  @@unique([workspaceId, url])
+}
+
+model Connection {
+  id            String         @id @default(cuid())
+  workspaceId   String
+  siteId        String?
+  kind          ConnectionKind
+  status        String         @default("disconnected")
+  secretEnc     String?
+  hint          String?
+  lastSuccessAt DateTime?
+  lastError     String?
+  lastUsedAt    DateTime?
+  meta          Json?
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+  workspace     Workspace      @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@unique([workspaceId, kind, siteId])
+}
+
+model RawPayload {
+  id          String    @id @default(cuid())
+  workspaceId String
+  source      String
+  method      String
+  body        Json
+  retrievedAt DateTime  @default(now())
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+}
+
+model BingDailyStat {
+  id           String   @id @default(cuid())
+  siteId       String
+  date         DateTime
+  clicks       Int?
+  impressions  Int?
+  source       String
+  retrievedAt  DateTime
+  windowStart  DateTime
+  windowEnd    DateTime
+  rawPayloadId String?
+  site         Site     @relation(fields: [siteId], references: [id], onDelete: Cascade)
+
+  @@unique([siteId, date, source])
+}
+
+model BingQueryStat {
+  id                      String   @id @default(cuid())
+  siteId                  String
+  query                   String
+  pageUrl                 String?
+  clicks                  Int?
+  impressions             Int?
+  avgClickPosition        Float?
+  avgImpressionPosition   Float?
+  source                  String
+  retrievedAt             DateTime
+  windowStart             DateTime
+  windowEnd               DateTime
+  rawPayloadId            String?
+  site                    Site     @relation(fields: [siteId], references: [id], onDelete: Cascade)
+}
+
+model BingPageStat {
+  id                      String   @id @default(cuid())
+  siteId                  String
+  pageUrl                 String
+  clicks                  Int?
+  impressions             Int?
+  avgClickPosition        Float?
+  avgImpressionPosition   Float?
+  source                  String
+  retrievedAt             DateTime
+  windowStart             DateTime
+  windowEnd               DateTime
+  rawPayloadId            String?
+  site                    Site     @relation(fields: [siteId], references: [id], onDelete: Cascade)
+}
+
+model BingCrawlIssue {
+  id           String   @id @default(cuid())
+  siteId       String
+  url          String
+  httpCode     Int?
+  issues       String?
+  inLinks      Int?
+  source       String
+  retrievedAt  DateTime
+  rawPayloadId String?
+  site         Site     @relation(fields: [siteId], references: [id], onDelete: Cascade)
+}
+
+model BingFeed {
+  id           String   @id @default(cuid())
+  siteId       String
+  url          String
+  status       String?
+  urlCount     Int?
+  lastCrawled  DateTime?
+  source       String
+  retrievedAt  DateTime
+  rawPayloadId String?
+  site         Site     @relation(fields: [siteId], references: [id], onDelete: Cascade)
+}
+
+model BingUrlInfo {
+  id              String   @id @default(cuid())
+  siteId          String
+  url             String
+  httpStatus      Int?
+  lastCrawledDate DateTime?
+  isIndexed       Boolean?
+  bingTitle       String?
+  source          String
+  retrievedAt     DateTime
+  rawPayloadId    String?
+  site            Site     @relation(fields: [siteId], references: [id], onDelete: Cascade)
+
+  @@unique([siteId, url])
+}
+
+model WpPage {
+  id                 String   @id @default(cuid())
+  siteId             String
+  wpId               Int
+  type               String
+  url                String
+  title              String?
+  contentHtml        String?
+  rankMathTitle      String?
+  rankMathDescription String?
+  focusKeyword       String?
+  canonical          String?
+  robots             String?
+  schemaJson         Json?
+  headings           Json?
+  images             Json?
+  links              Json?
+  affiliateDisclosure Boolean?
+  locked             Boolean  @default(false)
+  wordCount          Int?
+  flesch             Float?
+  retrievedAt        DateTime
+  source             String
+  site               Site     @relation(fields: [siteId], references: [id], onDelete: Cascade)
+
+  @@unique([siteId, wpId, type])
+}
+
+model Issue {
+  id          String        @id @default(cuid())
+  workspaceId String
+  siteId      String
+  pageUrl     String?
+  ruleId      String
+  title       String
+  severity    IssueSeverity
+  status      IssueStatus   @default(OPEN)
+  evidence    Json
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+  workspace   Workspace     @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  site        Site          @relation(fields: [siteId], references: [id], onDelete: Cascade)
+}
+
+model Fix {
+  id              String    @id @default(cuid())
+  workspaceId     String
+  siteId          String
+  pageUrl         String
+  field           String
+  oldValue        String?
+  proposedValue   String?
+  status          FixStatus @default(PROPOSED)
+  suggestionKind  String    @default("rule")
+  createdById     String?
+  approvedById    String?
+  appliedAt       DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+  workspace       Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  site            Site      @relation(fields: [siteId], references: [id], onDelete: Cascade)
+  backups         FixBackup[]
+}
+
+model FixBackup {
+  id          String   @id @default(cuid())
+  fixId       String
+  snapshot    Json
+  createdAt   DateTime @default(now())
+  fix         Fix      @relation(fields: [fixId], references: [id], onDelete: Cascade)
+}
+
+model IndexNowLog {
+  id          String          @id @default(cuid())
+  siteId      String
+  url         String
+  httpStatus  Int?
+  body        String?
+  result      IndexNowResult
+  createdAt   DateTime        @default(now())
+  site        Site            @relation(fields: [siteId], references: [id], onDelete: Cascade)
+}
+
+model Job {
+  id          String    @id @default(cuid())
+  workspaceId String
+  siteId      String?
+  type        String
+  status      JobStatus @default(QUEUED)
+  error       String?
+  payload     Json?
+  startedAt   DateTime?
+  finishedAt  DateTime?
+  createdAt   DateTime  @default(now())
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  site        Site?     @relation(fields: [siteId], references: [id], onDelete: SetNull)
+}
+
+model AuditLog {
+  id          String    @id @default(cuid())
+  workspaceId String
+  actorId     String?
+  action      String
+  entity      String
+  entityId    String?
+  before      Json?
+  after       Json?
+  ip          String?
+  createdAt   DateTime  @default(now())
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+}
+
+model SpendLedger {
+  id          String    @id @default(cuid())
+  workspaceId String
+  provider    String
+  feature     String
+  units       Float
+  unitPriceUsd Float
+  amountUsd   Float
+  createdAt   DateTime  @default(now())
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+}
+
+model UnitPrice {
+  id          String    @id @default(cuid())
+  workspaceId String
+  provider    String
+  feature     String
+  unitPriceUsd Float
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@unique([workspaceId, provider, feature])
+}
+
+model Report {
+  id          String    @id @default(cuid())
+  workspaceId String
+  weekStart   DateTime
+  weekEnd     DateTime
+  payload     Json
+  createdAt   DateTime  @default(now())
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+}
+
+model Monitor {
+  id          String    @id @default(cuid())
+  workspaceId String
+  name        String
+  kind        String
+  enabled     Boolean   @default(true)
+  config      Json
+  lastRunAt   DateTime?
+  openFindings Int      @default(0)
+  createdAt   DateTime  @default(now())
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+}
+
+model OutreachProspect {
+  id          String         @id @default(cuid())
+  workspaceId String
+  siteName    String
+  pageUrl     String
+  email       String?
+  draft       String
+  status      OutreachStatus @default(DRAFT)
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+  workspace   Workspace      @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+}
+
+model LibraryItem {
+  id          String    @id @default(cuid())
+  workspaceId String
+  kind        String
+  name        String
+  payload     Json
+  createdAt   DateTime  @default(now())
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+}
+
+model Notification {
+  id          String    @id @default(cuid())
+  workspaceId String
+  title       String
+  body        String
+  read        Boolean   @default(false)
+  createdAt   DateTime  @default(now())
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+}
+
+model RecentItem {
+  id          String    @id @default(cuid())
+  workspaceId String
+  userId      String
+  label       String
+  href        String
+  createdAt   DateTime  @default(now())
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+}
+
+model AiVisibilityImport {
+  id          String    @id @default(cuid())
+  workspaceId String
+  siteId      String
+  filename    String
+  asOf        DateTime
+  source      String    @default("bing-ai-performance-upload")
+  rows        Json
+  createdAt   DateTime  @default(now())
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  site        Site      @relation(fields: [siteId], references: [id], onDelete: Cascade)
+}
+
+model CompetitorRow {
+  id           String   @id @default(cuid())
+  workspaceId  String
+  siteId       String?
+  provider     String
+  kind         String
+  payload      Json
+  retrievedAt  DateTime
+}
+
+model PasswordReset {
+  id        String   @id @default(cuid())
+  userId    String
+  tokenHash String   @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+}
